@@ -7,7 +7,7 @@ requires-python = ">=3.11"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
-filterwarnings = ["ignore::DeprecationWarning"]
+filterwarnings = ["error::DeprecationWarning", "error::PendingDeprecationWarning"]
 
 [tool.ruff]
 line-length = 100
