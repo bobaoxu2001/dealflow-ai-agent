@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.db.models import AgentAuditLog, AgentTask
@@ -43,6 +43,20 @@ class AgentTaskService:
         return self.session.execute(
             select(AgentTask).where(AgentTask.task_id == task_id)
         ).scalar_one_or_none()
+
+    def claim_queued(self, task_id: str) -> AgentTask | None:
+        """Reserve work once, keeping the status column and snapshot in one transaction."""
+        result = self.session.execute(
+            update(AgentTask)
+            .where(AgentTask.task_id == task_id, AgentTask.execution_status == "queued")
+            .values(execution_status="running")
+        )
+        if result.rowcount != 1:
+            return None
+        task = self.get_task(task_id)
+        assert task is not None
+        self.save_state(task, {**(task.state or {}), "execution_status": "running"})
+        return task
 
     def save_state(self, task: AgentTask, state: dict) -> None:
         task.state = state

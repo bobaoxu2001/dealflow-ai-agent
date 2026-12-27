@@ -132,17 +132,15 @@ def run_review_task_in_background(task_id: str) -> None:
     from app.services.crm_service import CRMService
 
     session = SessionLocal()
+    claimed = False
     try:
         tasks = AgentTaskService(session)
-        task = tasks.get_task(task_id)
+        task = tasks.claim_queued(task_id)
         if task is None:
-            logger.warning("Background runner: task %s not found", task_id)
+            logger.info("Skipping missing or already claimed task %s", task_id)
             return
-
-        # queued -> running
-        task.execution_status = "running"
-        tasks.save_state(task, {**(task.state or {}), "execution_status": "running"})
         session.commit()
+        claimed = True
 
         # Validate the opportunity exists; otherwise terminate as 'error'.
         if CRMService(session).get_opportunity(task.opportunity_id) is None:
@@ -159,16 +157,21 @@ def run_review_task_in_background(task_id: str) -> None:
             return
 
         _execute_review(session, task)
-    except Exception as exc:  # pragma: no cover - defensive; surfaced as 'error'
+    except Exception:
         logger.exception("Background review failed for task %s", task_id)
+        # Never commit partial workflow writes while recording the failure.
+        session.rollback()
+        if not claimed:
+            return
         try:
-            tasks = AgentTaskService(session)
             task = tasks.get_task(task_id)
-            if task is not None:
+            if task is not None and task.execution_status == "running":
+                message = "Background review failed"
+                tasks.write_audit(task_id, "async_runner", status="error", error_message=message)
                 tasks.save_state(task, {
                     **(task.state or {}),
                     "execution_status": "error",
-                    "error": str(exc),
+                    "error": message,
                 })
                 session.commit()
         except Exception:

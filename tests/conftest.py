@@ -5,6 +5,7 @@ search, agent graph, approval flow) runs with zero external infrastructure.
 """
 from __future__ import annotations
 
+import atexit
 import os
 import tempfile
 
@@ -18,10 +19,9 @@ import pytest
 # isolated temp SQLite file for zero-infra local/CI runs.
 _existing_url = os.environ.get("DATABASE_URL", "")
 if not _existing_url.startswith("postgres"):
-    _TMP_DB = os.path.join(tempfile.gettempdir(), "dealflow_test.db")
-    if os.path.exists(_TMP_DB):
-        os.remove(_TMP_DB)
-    os.environ["DATABASE_URL"] = f"sqlite:///{_TMP_DB}"
+    _DB_DIR = tempfile.TemporaryDirectory(prefix="dealflow-test-")
+    atexit.register(_DB_DIR.cleanup)
+    os.environ["DATABASE_URL"] = f"sqlite:///{_DB_DIR.name}/dealflow_test.db"
 os.environ.setdefault("EMBEDDING_PROVIDER", "local")
 
 from fastapi.testclient import TestClient  # noqa: E402
