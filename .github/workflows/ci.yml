@@ -41,11 +41,12 @@ jobs:
       - name: Import check
         run: python -c "import app.main; import app.agents.graph; print('imports OK')"
 
-      - name: Run tests
+      - name: Run the offline suite on SQLite
         env:
           DATABASE_URL: "sqlite:///./ci_test.db"
           EMBEDDING_PROVIDER: local
-        run: pytest -q
+        # The integration directory runs in full in the pgvector job below.
+        run: python -m pytest --ignore=tests/integration -rs
 
   # ---------------------------------------------------------------------------
   # Job 2: native PostgreSQL + pgvector integration path.
@@ -89,7 +90,9 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run pgvector integration tests
-        run: pytest tests/integration -q
+        run: |
+          python -c "from app.utils.config import settings; assert settings.is_postgres, 'Postgres is required for this job'"
+          python -m pytest tests/integration -rs
 
   # ---------------------------------------------------------------------------
   # Job 3: validate the Docker image builds (build only — nothing is deployed).
